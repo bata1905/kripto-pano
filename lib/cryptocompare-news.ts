@@ -40,7 +40,10 @@ async function fetchCcNews(
   }
 
   const res = await fetch(u.toString(), {
-    headers: { accept: "application/json" },
+    headers: {
+      accept: "application/json",
+      "User-Agent": "CryptoPanel/1.0 (Next.js; educational)",
+    },
     next: { revalidate: 90 },
   });
 

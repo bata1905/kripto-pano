@@ -1,16 +1,40 @@
-/** newsCategory: CryptoCompare v2/news `categories` parametresi */
-export const COINS = [
-  { id: "bitcoin", label: "Bitcoin (BTC)", newsCategory: "BTC" },
-  { id: "ethereum", label: "Ethereum (ETH)", newsCategory: "ETH" },
-  { id: "solana", label: "Solana (SOL)", newsCategory: "SOL" },
-  { id: "ripple", label: "XRP", newsCategory: "XRP" },
-  { id: "cardano", label: "Cardano (ADA)", newsCategory: "ADA" },
-  { id: "dogecoin", label: "Dogecoin (DOGE)", newsCategory: "DOGE" },
-] as const;
+/**
+ * CryptoCompare `categories` ile uyuşmayan Gecko id → etiket eşlemesi.
+ * Diğer tüm coinlerde API’den gelen `symbol` büyük harf kullanılır.
+ */
+const CC_TAG_BY_GECKO_ID: Record<string, string> = {
+  bitcoin: "BTC",
+  ethereum: "ETH",
+  ripple: "XRP",
+  binancecoin: "BNB",
+  solana: "SOL",
+  cardano: "ADA",
+  dogecoin: "DOGE",
+  "matic-network": "MATIC",
+  polkadot: "DOT",
+  chainlink: "LINK",
+  litecoin: "LTC",
+  "avalanche-2": "AVAX",
+  "shiba-inu": "SHIB",
+  tron: "TRX",
+  "wrapped-bitcoin": "WBTC",
+  "usd-coin": "USDC",
+  dai: "DAI",
+};
 
-export type CoinId = (typeof COINS)[number]["id"];
-
-export function coinNewsCategory(coinId: string): string | null {
-  const c = COINS.find((x) => x.id === coinId);
-  return c?.newsCategory ?? null;
+/**
+ * Haber API’si için kategori etiketi.
+ * @param symbol CoinGecko markets cevabındaki sembol (örn. btc, eth)
+ */
+export function resolveNewsTag(
+  geckoId: string,
+  symbol?: string | null
+): string | null {
+  const id = geckoId.trim().toLowerCase();
+  if (CC_TAG_BY_GECKO_ID[id]) return CC_TAG_BY_GECKO_ID[id];
+  const s = symbol?.trim();
+  if (!s) return null;
+  const u = s.toUpperCase();
+  if (!/^[A-Z0-9]{1,20}$/.test(u)) return null;
+  return u;
 }

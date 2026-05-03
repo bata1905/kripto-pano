@@ -5,7 +5,7 @@ import { parseOhlc, type CoinGeckoCandle } from "@/lib/ohlc";
 
 export async function GET(req: NextRequest) {
   const id = req.nextUrl.searchParams.get("id") ?? "bitcoin";
-  const days = req.nextUrl.searchParams.get("days") ?? "90";
+  const days = req.nextUrl.searchParams.get("days") ?? "365";
 
   if (!/^[a-z0-9-]+$/.test(id)) {
     return NextResponse.json({ error: "Geçersiz coin id" }, { status: 400 });

@@ -1,4 +1,13 @@
+import { analyzeGrafikYapisi, type GrafikYapisi } from "@/lib/chart-structure";
 import type { Candle } from "@/lib/ohlc";
+import {
+  hesaplaYillikGunlukGetiriOzeti,
+  type YillikGunlukGetiriOzeti,
+} from "@/lib/yillik-getiri-ozeti";
+import {
+  hesaplaZamanSenaryolari,
+  type ZamanSenaryosuSatir,
+} from "@/lib/zaman-senaryosu";
 
 function mean(xs: number[]): number {
   return xs.reduce((a, b) => a + b, 0) / xs.length;
@@ -115,7 +124,6 @@ function linearRegressionLogSlope(
   return { slopePerDay, logIntercept, n };
 }
 
-/** Log doğrusal regresyonu ileri uzatma — yalnızca istatistiksel, fiyat garantisi değil */
 export function logRegressionExtrapolationPct(
   closes: number[],
   horizonDays: number
@@ -130,6 +138,19 @@ export function logRegressionExtrapolationPct(
   return ((pred / lastClose) - 1) * 100;
 }
 
+export function logRegressionTarget(
+  closes: number[],
+  horizonDays: number
+): { usd: number; yuzde: number } | null {
+  const yuzde = logRegressionExtrapolationPct(closes, horizonDays);
+  if (yuzde === null) return null;
+  const lastClose = closes[closes.length - 1];
+  const usd = lastClose * (1 + yuzde / 100);
+  return { usd, yuzde };
+}
+
+export type RegresyonHedef = { usd: number; yuzde: number } | null;
+
 export type TechnicalAnalysis = {
   veriKaynagi: "CoinGecko OHLC";
   mumSayisi: number;
@@ -143,6 +164,10 @@ export type TechnicalAnalysis = {
   getiriYuzde_30g: number | null;
   getiriYuzde_tumPencere: number | null;
   rsi14: number | null;
+  /** SMA(7) son kapanış */
+  ma7: number | null;
+  /** SMA(30) son kapanış */
+  ma30: number | null;
   sma20: number | null;
   sma50: number | null;
   /** Fiyat SMA20 üstünde mü */
@@ -161,9 +186,19 @@ export type TechnicalAnalysis = {
   atr14Goreli: number | null;
   /** Son 20 gün kapanış getirilerinin yıllıklandırılmış std sapması (%) */
   volatiliteYillikYuzde: number | null;
-  /** Log- doğrusal trendin son N gününe uydurulup 30 gün ileri taşınması (%) */
-  regresyon30GunIzdusumYuzde: number | null;
+  /** Mum OHLC’den swing / kanal okuması (grafikle aynı veri) */
+  grafikYapisi: GrafikYapisi;
+  /** Geçmiş getiri bootstrap ile gün bazlı fiyat senaryo bantları */
+  zamanSenaryolari: ZamanSenaryosuSatir[];
+  zamanSenaryosuNotu: string;
+  /** Log doğrusal regresyon — son N güne uyum, ileri ufuklar son kapanışa göre */
   regresyonKullanilanGun: number;
+  regresyonHedef7Gun: RegresyonHedef;
+  regresyonHedef30Gun: RegresyonHedef;
+  regresyonHedef90Gun: RegresyonHedef;
+  regresyonHedef365Gun: RegresyonHedef;
+  /** Mevcut kapanış serisinde günlük yukarı/aşağı gün ortalamaları (regresyonla birlikte) */
+  yillikGunlukGetiriOzeti: YillikGunlukGetiriOzeti;
 };
 
 export function buildTechnicalAnalysis(candles: Candle[]): TechnicalAnalysis {
@@ -185,6 +220,8 @@ export function buildTechnicalAnalysis(candles: Candle[]): TechnicalAnalysis {
       : null;
 
   const rsi14 = rsiWilder(closes, 14);
+  const ma7 = smaLast(closes, 7);
+  const ma30 = smaLast(closes, 30);
   const sma20 = smaLast(closes, 20);
   const sma50 = smaLast(closes, 50);
 
@@ -239,11 +276,17 @@ export function buildTechnicalAnalysis(candles: Candle[]): TechnicalAnalysis {
       ? stdSample(rets) * Math.sqrt(365) * 100
       : null;
 
-  const regWindow = closes.slice(-30);
-  const regresyon30GunIzdusumYuzde = logRegressionExtrapolationPct(
-    regWindow,
-    30
-  );
+  const grafikYapisi = analyzeGrafikYapisi(candles);
+  const { satirlar: zamanSenaryolari, notTr: zamanSenaryosuNotu } =
+    hesaplaZamanSenaryolari(closes, [7, 30, 90, 365]);
+
+  const regWindow = closes.slice(-Math.min(365, closes.length));
+  const regresyonHedef7Gun = logRegressionTarget(regWindow, 7);
+  const regresyonHedef30Gun = logRegressionTarget(regWindow, 30);
+  const regresyonHedef90Gun = logRegressionTarget(regWindow, 90);
+  const regresyonHedef365Gun = logRegressionTarget(regWindow, 365);
+
+  const yillikGunlukGetiriOzeti = hesaplaYillikGunlukGetiriOzeti(closes);
 
   return {
     veriKaynagi: "CoinGecko OHLC",
@@ -256,6 +299,8 @@ export function buildTechnicalAnalysis(candles: Candle[]): TechnicalAnalysis {
     getiriYuzde_30g,
     getiriYuzde_tumPencere,
     rsi14,
+    ma7,
+    ma30,
     sma20,
     sma50,
     sma20Uzerinde: sma20 !== null ? sonKapanis > sma20 : null,
@@ -270,7 +315,14 @@ export function buildTechnicalAnalysis(candles: Candle[]): TechnicalAnalysis {
     atr14,
     atr14Goreli,
     volatiliteYillikYuzde,
-    regresyon30GunIzdusumYuzde,
+    grafikYapisi,
+    zamanSenaryolari,
+    zamanSenaryosuNotu,
     regresyonKullanilanGun: regWindow.length,
+    regresyonHedef7Gun,
+    regresyonHedef30Gun,
+    regresyonHedef90Gun,
+    regresyonHedef365Gun,
+    yillikGunlukGetiriOzeti,
   };
 }
