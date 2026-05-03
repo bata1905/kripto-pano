@@ -4,6 +4,8 @@
   "private": true,
   "scripts": {
     "dev": "next dev -p 3002",
+    "push-github": "git push -u origin main",
+    "deploy:vercel": "npx --yes vercel deploy --prod",
     "build": "next build",
     "start": "next start",
     "lint": "eslint"
